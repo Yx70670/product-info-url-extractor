@@ -1,0 +1,47 @@
+`app/api/extract/route.ts`
+
+```ts
+export async function POST(req: Request) {
+  const { url } = await req.json();
+
+  try {
+    const res = await fetch(url, {
+      headers: {
+        "User-Agent": "Mozilla/5.0"
+      }
+    });
+
+    const html = await res.text();
+
+    // --- IMAGE EXTRACTION ---
+    const ogImage = html.match(/<meta[^>]*property=["']og:image["'][^>]*content=["']([^"']+)["']/i);
+    const images = ogImage ? [ogImage[1]] : [];
+
+    const imgTags = [...html.matchAll(/<img[^>]+src=["']([^"']+)["']/gi)]
+      .map(m => m[1])
+      .filter(Boolean)
+      .slice(0, 5);
+
+    images.push(...imgTags);
+
+    // --- SPEC EXTRACTION (regex heuristics) ---
+    const get = (regex: RegExp) => (html.match(regex)?.[1] ?? "Not found");
+
+    const lumens = get(/(\d{2,5})\s?lm/i);
+    const wattage = get(/(\d{1,4})\s?W(?!h)/i);
+    const current = get(/(\d+(\.\d+)?)\s?A/i);
+    const dimensions = get(/(\d{1,4}\s?x\s?\d{1,4}\s?x\s?\d{1,4}\s?(mm|cm|in))/i);
+
+    return Response.json({
+      images: [...new Set(images)],
+      lumens,
+      wattage,
+      current,
+      dimensions
+    });
+
+  } catch (err) {
+    return Response.json({ error: "Failed to extract" }, { status: 500 });
+  }
+}
+```
